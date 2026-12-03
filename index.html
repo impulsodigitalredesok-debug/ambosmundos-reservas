@@ -239,6 +239,14 @@
             margin-bottom: 16px;
         }
 
+        .ingreso-extra-box {
+            background: #ffffff;
+            border: 2px solid #a5d6a7;
+            padding: 16px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+        }
+
         .gasto-item {
             display: flex;
             justify-content: space-between;
@@ -362,7 +370,7 @@
         <h3>Tus datos</h3>
         <label for="nombre">Nombre:</label>
         <input type="text" id="nombre" placeholder="Ingresá tu nombre">
-        <label for="celular">Celular (sin 0 ni 15):</label>
+        <label for="celular">Celular (10 dígitos sin 0 ni 15):</label>
         <input type="tel" id="celular" placeholder="Ej: 2364123456" maxlength="10">
         <button class="action-btn" onclick="validateStep2()">Continuar</button>
         <button class="action-btn" style="background-color: #78909c;" onclick="changeStep(1)">Volver</button>
@@ -413,11 +421,26 @@
         </div>
         <div class="finanzas-mes-box">
             <h4 id="label-mes-titulo">Resumen del Mes</h4>
-            <div class="linea-finanza"><span>Facturado (Jugado):</span><span id="mes-facturado" style="font-weight: bold;">$0</span></div>
-            <div class="linea-finanza"><span>Club Ambos Mundos (20% Concesión):</span><span id="mes-concesion" style="color: #c62828;">-$0</span></div>
+            <div class="linea-finanza"><span>Facturado Canchas (Jugado):</span><span id="mes-facturado" style="font-weight: bold;">$0</span></div>
+            <div class="linea-finanza"><span>Club Ambos Mundos (20% Canchas):</span><span id="mes-concesion" style="color: #c62828;">-$0</span></div>
+            <div class="linea-finanza"><span>Ingresos Extra (Sin 20%):</span><span id="mes-ingresos-extra" style="color: #2e7d32; font-weight: bold;">+$0</span></div>
             <div class="linea-finanza"><span>Gastos / Sueldo Canchero:</span><span id="mes-gastos" style="color: #c62828;">-$0</span></div>
-            <div class="linea-finanza neto"><span>💰 Ganancia Neta (Socia y Vos):</span><span id="mes-neto">$0</span></div>
+            <div class="linea-finanza neto"><span>💰 Ganancia Neta:</span><span id="mes-neto">$0</span></div>
         </div>
+
+        <div class="ingreso-extra-box">
+            <h4 style="margin: 0 0 10px 0; font-size: 13px; color: #2e7d32; text-transform: uppercase;">💵 Registrar Ingreso Extra (Sin 20% Club)</h4>
+            <label for="ingreso-extra-fecha">Fecha del ingreso:</label>
+            <input type="date" id="ingreso-extra-fecha">
+            <label for="ingreso-extra-concepto">Concepto / Detalle:</label>
+            <input type="text" id="ingreso-extra-concepto" placeholder="Ej: Alquiler paletas, Alquiler salón...">
+            <label for="ingreso-extra-monto">Monto ($):</label>
+            <input type="number" id="ingreso-extra-monto" placeholder="Ej: 20000">
+            <button class="action-btn" style="background-color: #2e7d32; margin-top: 6px;" onclick="agregarIngresoExtra()">➕ Guardar Ingreso Extra</button>
+            <h4 style="margin: 16px 0 8px 0; font-size: 12px; color: #555;">📋 Ingresos extra cargados este mes:</h4>
+            <div id="lista-ingresos-extra-mes" style="max-height: 120px; overflow-y: auto;"></div>
+        </div>
+
         <div class="gasto-form-box">
             <h4 style="margin: 0 0 10px 0; font-size: 13px; color: var(--primary-color); text-transform: uppercase;">➕ Registrar Nuevo Gasto</h4>
             <label for="gasto-fecha">Fecha del gasto:</label>
@@ -513,7 +536,7 @@
         }
     });
 
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxl7DFT46RaBzzYWEihP_N99MRlkgGnOGh-fRg2bj7p0WBEeM5ZJLKF3UuWSXmA9BX_/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyoCmjN1FvBVUSWw9kPGo78dhzzC84ZeHhNZeE40zK1MsC1xIfJiobgxftPSFC-J2uV/exec";
 
     const PRECIOS = {
         'Fútbol 5': 40000,
@@ -525,6 +548,7 @@
     let reservasOcupadas = [];
     let cacheTurnosGlobal = [];
     let cacheGastosGlobal = [];
+    let cacheIngresosExtraGlobal = [];
 
     function formatearFechaDDMMYYYY(fechaStr) {
         if (!fechaStr) return "";
@@ -565,7 +589,9 @@
             document.getElementById(`step-${stepIdentifier}`).classList.add('active');
             document.getElementById('main-container').style.maxWidth = "600px";
             if(stepIdentifier === 'admin-contable') {
-                document.getElementById('gasto-fecha').value = new Date().toISOString().split('T')[0];
+                let hoy = new Date().toISOString().split('T')[0];
+                document.getElementById('gasto-fecha').value = hoy;
+                document.getElementById('ingreso-extra-fecha').value = hoy;
             }
         } else {
             document.getElementById(`step-${stepIdentifier}`).classList.add('active');
@@ -605,15 +631,15 @@
 
         if (deporteNorm.includes('padel')) {
             let minutosTotal = 9 * 60; 
-            let finJornada = (22 * 60) + 30; // Último turno 22:30 para terminar a las 00:00
+            let finJornada = (22 * 60) + 30;
             while (minutosTotal <= finJornada) {
                 let h = Math.floor(minutosTotal / 60);
                 let m = minutosTotal % 60;
                 horarios.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-                minutosTotal += 30; // CADA 30 MINUTOS EN PÁDEL
+                minutosTotal += 30;
             }
         } else {
-            for (let h = 9; h <= 23; h++) { // Fútbol de 09:00 hasta 23:00 (termina a las 00:00)
+            for (let h = 9; h <= 23; h++) {
                 horarios.push(`${String(h).padStart(2, '0')}:00`);
             }
         }
@@ -692,7 +718,6 @@
             return fSheet === fechaBusqueda && estadoValido;
         });
 
-        // LÓGICA DE PÁDEL (2 canchas, control de solapamiento de 90 min)
         if (deporteNorm.includes('padel')) {
             let [tH, tM] = targetHoraStr.split(':').map(Number);
             let targetStart = (tH * 60) + tM;
@@ -713,10 +738,9 @@
                 }
             });
 
-            return choques >= 2; // Si ambas canchas están ocupadas en ese bloque, no disponible
+            return choques >= 2;
         }
 
-        // LÓGICA DE FÚTBOL (Intacta)
         let matchFechaHora = reservasMismaFecha.filter(r => {
             let hSheet = String(r.hora).replace(/'/, '').substring(0, 5).trim();
             return hSheet === targetHoraStr;
@@ -769,9 +793,9 @@
         let esPadel = reserva.deporte.toLowerCase().includes('pádel') || reserva.deporte.toLowerCase().includes('padel');
 
         if (reserva.esFijo) {
-            loaderIcon.innerText = esPadel ? "🎾" : "⚽";
+            loaderIcon.innerText = esPadel ? "🎾🔄" : "⚽🔄";
             loaderTitle.innerText = "Generando tu Turno Fijo...";
-            loaderText.innerText = "⏳ Esto puede demorar unos segundos extra porque estamos programando tus futuros turnos. Por favor, NO cierres la página.";
+            loaderText.innerText = "⏳ Esto puede demorar unos segundos extra porque estamos programando tus turnos futuros. Por favor, NO cierres la página.";
         } else {
             loaderIcon.innerText = esPadel ? "🎾" : "⚽";
             loaderTitle.innerText = "Guardando tu turno...";
@@ -831,7 +855,7 @@
 
     function accesoAdministrador() {
         let pin = prompt("Ingrese la contraseña de Administrador:");
-        if (pin === "y ahora???") {
+        if (pin === "1234") {
             cargarDatosServidor().then(() => {
                 changeStep('admin-menu');
             });
@@ -847,8 +871,9 @@
 
             cacheTurnosGlobal = dataServidor.reservas || [];
             cacheGastosGlobal = dataServidor.gastos || [];
+            cacheIngresosExtraGlobal = dataServidor.ingresosExtra || [];
 
-            poblarSelectorMeses(cacheTurnosGlobal);
+            poblarSelectorMeses(cacheTurnosGlobal, cacheGastosGlobal, cacheIngresosExtraGlobal);
             actualizarPanelContable();
             actualizarPanelTurnos();
         } catch (error) {
@@ -877,18 +902,22 @@
         return new Date(0);
     }
 
-    function poblarSelectorMeses(turnos) {
+    function poblarSelectorMeses(turnos, gastos = [], ingresosExtra = []) {
         const selectMes = document.getElementById('filtro-mes-concesion');
         let mesesDisponibles = new Set();
 
-        turnos.forEach(t => {
-            let fObj = parsearFechaHoraObjeto(t.fecha, "");
+        const agregarMesDesdeFecha = (fechaStr) => {
+            let fObj = parsearFechaHoraObjeto(fechaStr, "");
             if (fObj.getTime() !== 0) {
                 let anio = fObj.getFullYear();
                 let mes = String(fObj.getMonth() + 1).padStart(2, '0');
                 mesesDisponibles.add(`${anio}-${mes}`);
             }
-        });
+        };
+
+        turnos.forEach(t => agregarMesDesdeFecha(t.fecha));
+        gastos.forEach(g => agregarMesDesdeFecha(g.fecha));
+        ingresosExtra.forEach(i => agregarMesDesdeFecha(i.fecha));
 
         let mesesOrdenados = Array.from(mesesDisponibles).sort().reverse();
         let mesActualStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
@@ -921,9 +950,11 @@
     function actualizarPanelContable() {
         const spanMesFacturado = document.getElementById('mes-facturado');
         const spanMesConcesion = document.getElementById('mes-concesion');
+        const spanMesIngresosExtra = document.getElementById('mes-ingresos-extra');
         const spanMesGastos = document.getElementById('mes-gastos');
         const spanMesNeto = document.getElementById('mes-neto');
         const listaGastosMesDiv = document.getElementById('lista-gastos-mes');
+        const listaIngresosExtraMesDiv = document.getElementById('lista-ingresos-extra-mes');
         const labelMesTitulo = document.getElementById('label-mes-titulo');
         
         const mesSeleccionado = document.getElementById('filtro-mes-concesion').value;
@@ -958,6 +989,16 @@
             }
         });
 
+        let ingresosExtraDelMes = cacheIngresosExtraGlobal.filter(i => {
+            let fObjI = parsearFechaHoraObjeto(i.fecha, "");
+            if (fObjI.getTime() === 0) return false;
+            let aI = fObjI.getFullYear();
+            let mI = String(fObjI.getMonth() + 1).padStart(2, '0');
+            return `${aI}-${mI}` === mesSeleccionado;
+        });
+
+        let sumaIngresosExtraMes = ingresosExtraDelMes.reduce((acc, i) => acc + (Number(i.monto) || 0), 0);
+
         let gastosDelMes = cacheGastosGlobal.filter(g => {
             let fObjG = parsearFechaHoraObjeto(g.fecha, "");
             if (fObjG.getTime() === 0) return false;
@@ -967,8 +1008,24 @@
         });
 
         let sumaGastosMes = gastosDelMes.reduce((acc, g) => acc + (Number(g.monto) || 0), 0);
+        // El 20% del club aplica solo a la facturación de canchas, no a los ingresos extra
         let montoConcesionClub = totalFacturadoMes * 0.20;
-        let gananciaNetaSocia = totalFacturadoMes - montoConcesionClub - sumaGastosMes;
+        let gananciaNetaSocia = totalFacturadoMes - montoConcesionClub + sumaIngresosExtraMes - sumaGastosMes;
+
+        listaIngresosExtraMesDiv.innerHTML = "";
+        if (ingresosExtraDelMes.length === 0) {
+            listaIngresosExtraMesDiv.innerHTML = "<p style='font-size:12px; color:#666; text-align:center; margin:4px 0;'>Sin ingresos extra cargados este mes.</p>";
+        } else {
+            ingresosExtraDelMes.forEach(i => {
+                let divI = document.createElement('div');
+                divI.className = "gasto-item";
+                divI.innerHTML = `
+                    <span><b>[${i.fecha}]</b> ${i.concepto}: +$${Number(i.monto).toLocaleString('es-AR')}</span>
+                    <button class="btn-eliminar-gasto" onclick="eliminarIngresoExtra('${i.fecha}', '${i.concepto}', ${i.monto})">❌</button>
+                `;
+                listaIngresosExtraMesDiv.appendChild(divI);
+            });
+        }
 
         listaGastosMesDiv.innerHTML = "";
         if (gastosDelMes.length === 0) {
@@ -987,8 +1044,68 @@
 
         spanMesFacturado.innerText = "$" + totalFacturadoMes.toLocaleString('es-AR');
         spanMesConcesion.innerText = "-$" + montoConcesionClub.toLocaleString('es-AR');
+        spanMesIngresosExtra.innerText = "+$" + sumaIngresosExtraMes.toLocaleString('es-AR');
         spanMesGastos.innerText = "-$" + sumaGastosMes.toLocaleString('es-AR');
         spanMesNeto.innerText = "$" + gananciaNetaSocia.toLocaleString('es-AR');
+    }
+
+    async function agregarIngresoExtra() {
+        let fechaInput = document.getElementById('ingreso-extra-fecha').value;
+        let concepto = document.getElementById('ingreso-extra-concepto').value.trim();
+        let monto = Number(document.getElementById('ingreso-extra-monto').value) || 0;
+
+        if (!fechaInput || !concepto || monto <= 0) {
+            alert("Por favor completá fecha, concepto y un monto válido.");
+            return;
+        }
+
+        let fechaLegible = formatearFechaDDMMYYYY(fechaInput);
+
+        try {
+            let response = await fetch(APPS_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({
+                    accion: "guardar_ingreso_extra",
+                    fecha: fechaLegible,
+                    concepto: concepto,
+                    monto: monto
+                })
+            });
+            let resultado = await response.json();
+            if (resultado.status === "success") {
+                document.getElementById('ingreso-extra-concepto').value = "";
+                document.getElementById('ingreso-extra-monto').value = "";
+                await cargarDatosServidor();
+            } else {
+                alert("No se pudo guardar el ingreso extra.");
+            }
+        } catch (e) {
+            alert("Error de conexión.");
+        }
+    }
+
+    async function eliminarIngresoExtra(fecha, concepto, monto) {
+        if (!confirm(`¿Eliminar ingreso extra "${concepto}" del ${fecha} por $${Number(monto).toLocaleString('es-AR')}?`)) return;
+
+        try {
+            let response = await fetch(APPS_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({
+                    accion: "eliminar_ingreso_extra",
+                    fecha: fecha,
+                    concepto: concepto,
+                    monto: monto
+                })
+            });
+            let resultado = await response.json();
+            if (resultado.status === "success") {
+                await cargarDatosServidor();
+            } else {
+                alert("No se pudo eliminar.");
+            }
+        } catch (e) {
+            alert("Error de conexión.");
+        }
     }
 
     async function agregarGasto() {
