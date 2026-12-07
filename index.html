@@ -571,20 +571,7 @@
     const btnInstall = document.getElementById('btnInstall');
 
     window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredPrompt = e;
-        btnInstall.style.display = 'flex';
-    });
-
-    btnInstall.addEventListener('click', async () => {
-        if (deferredPrompt) {
-            deferredPrompt.prompt();
-            let { outcome } = await deferredPrompt.userChoice;
-            deferredPrompt = null;
-            btnInstall.style.display = 'none';
-        } else {
-            alert("Para instalar la app:\n• Android: Menú del navegador ➔ 'Instalar aplicación'.\n• iPhone: Compartir ➔ 'Agregar a inicio'.");
-        }
+        inicializarDeportesPaso1();
     });
 
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaiWhMBrs1GKI7klMx5i1A63RmKuk5Y6MdwIoaoTXZL6TTawUD_KgWj4WWrrzU4MT4/exec";
