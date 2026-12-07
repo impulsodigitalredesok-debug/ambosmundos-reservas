@@ -208,6 +208,44 @@
             text-align: center;
         }
 
+        .config-deporte-card {
+            background: #f9f9f9;
+            border: 1px solid #b2dfdb;
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .config-deporte-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: bold;
+            color: var(--primary-color);
+            font-size: 15px;
+        }
+        .config-deporte-left input[type="checkbox"] {
+            width: auto;
+            margin: 0;
+            transform: scale(1.3);
+            cursor: pointer;
+        }
+        .config-deporte-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .config-deporte-right input[type="number"] {
+            width: 115px;
+            margin: 0;
+            padding: 8px;
+            font-size: 14px;
+            text-align: right;
+        }
+
         .finanzas-mes-box {
             background: #e0f2f1;
             border: 1px solid var(--accent-color);
@@ -352,9 +390,9 @@
     <!-- PASO 1 -->
     <div id="step-1" class="step active">
         <h3>Seleccioná el deporte</h3>
-        <button class="sport-btn" onclick="selectSport('Fútbol 5')">Fútbol 5<span class="sport-price">Precio: $40.000</span></button>
-        <button class="sport-btn" onclick="selectSport('Fútbol 9')">Fútbol 9<span class="sport-price">Precio: $100.000</span></button>
-        <button class="sport-btn" onclick="selectSport('Pádel')">Pádel<span class="sport-price">Precio: $40.000</span></button>
+        <div id="deportes-botones-container">
+            <div class="loading">Cargando deportes disponibles...</div>
+        </div>
 
         <div class="cancel-section">
             <p style="font-size: 0.9em; color: #666; margin-bottom: 8px;">¿Necesitás cancelar o consultar un turno?</p>
@@ -409,7 +447,19 @@
         <p style="text-align:center; color:#666; font-size:13px; margin-bottom:20px;">Seleccioná qué sección querés consultar:</p>
         <button class="admin-menu-btn" onclick="abrirPanelContable()">📊 Panel de Caja y Concesión (Mes)</button>
         <button class="admin-menu-btn" onclick="abrirPanelTurnos()">📅 Panel y Filtros de Turnos</button>
+        <button class="admin-menu-btn" onclick="abrirPanelConfigDeportes()">⚙️ Deportes y Precios</button>
         <button class="action-btn" style="background-color: #78909c; margin-top: 10px;" onclick="changeStep(1)">Cerrar Sesión Admin</button>
+    </div>
+
+    <!-- PANEL CONFIGURACIÓN DE DEPORTES Y PRECIOS -->
+    <div id="step-admin-deportes" class="step">
+        <h3 style="color: var(--primary-color); margin-bottom: 6px;">⚙️ Deportes y Precios</h3>
+        <p style="font-size: 12px; color: #666; margin-top: 0; margin-bottom: 14px;">
+            Activá o desactivá qué deportes ven los clientes al reservar y definí el precio por turno.
+        </p>
+        <div id="lista-config-deportes"></div>
+        <button class="action-btn" style="margin-top: 10px;" onclick="guardarConfiguracionDeportes()">💾 Guardar Cambios</button>
+        <button class="action-btn" style="background-color: #78909c; padding: 12px;" onclick="changeStep('admin-menu')">⬅ Volver al Menú Admin</button>
     </div>
 
     <!-- PANEL CONTABLE -->
@@ -469,6 +519,7 @@
                         <option value="Fútbol 5">Fútbol 5</option>
                         <option value="Fútbol 9">Fútbol 9</option>
                         <option value="Pádel">Pádel</option>
+                        <option value="Hockey">Hockey</option>
                     </select>
                 </div>
                 <div>
@@ -536,19 +587,59 @@
         }
     });
 
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyoCmjN1FvBVUSWw9kPGo78dhzzC84ZeHhNZeE40zK1MsC1xIfJiobgxftPSFC-J2uV/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaiWhMBrs1GKI7klMx5i1A63RmKuk5Y6MdwIoaoTXZL6TTawUD_KgWj4WWrrzU4MT4/exec";
 
-    const PRECIOS = {
-        'Fútbol 5': 40000,
-        'Fútbol 9': 100000,
-        'Pádel': 40000
-    };
+    const DEPORTES_RESPALDO = [
+        { deporte: 'Fútbol 5', activo: true, precio: 40000 },
+        { deporte: 'Fútbol 9', activo: true, precio: 100000 },
+        { deporte: 'Pádel', activo: true, precio: 40000 },
+        { deporte: 'Hockey', activo: true, precio: 100000 }
+    ];
 
+    let configDeportes = [...DEPORTES_RESPALDO];
     let reserva = { deporte: "", nombre: "", celular: "", fecha: "", hora: "", monto: 0, esFijo: false };
     let reservasOcupadas = [];
     let cacheTurnosGlobal = [];
     let cacheGastosGlobal = [];
     let cacheIngresosExtraGlobal = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+        inicializarDeportesPaso1();
+    });
+
+    async function inicializarDeportesPaso1() {
+        renderizarBotonesDeportes();
+        try {
+            let response = await fetch(APPS_SCRIPT_URL);
+            let dataServidor = await response.json();
+            reservasOcupadas = dataServidor.reservas || [];
+            if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
+                configDeportes = dataServidor.deportesConfig;
+                renderizarBotonesDeportes();
+            }
+        } catch (error) {
+            console.error("Usando configuración local de respaldo");
+        }
+    }
+
+    function renderizarBotonesDeportes() {
+        const contenedor = document.getElementById('deportes-botones-container');
+        contenedor.innerHTML = "";
+        const activos = configDeportes.filter(d => d.activo);
+
+        if (activos.length === 0) {
+            contenedor.innerHTML = "<p style='text-align:center; color:#666; font-size:14px;'>Por el momento no hay deportes habilitados para reservar.</p>";
+            return;
+        }
+
+        activos.forEach(item => {
+            let btn = document.createElement('button');
+            btn.className = "sport-btn";
+            btn.onclick = () => selectSport(item.deporte, Number(item.precio) || 0);
+            btn.innerHTML = `${item.deporte}<span class="sport-price">Precio: $${Number(item.precio).toLocaleString('es-AR')}</span>`;
+            contenedor.appendChild(btn);
+        });
+    }
 
     function formatearFechaDDMMYYYY(fechaStr) {
         if (!fechaStr) return "";
@@ -580,6 +671,7 @@
 
     function finalizarYVolverInicio() {
         resetFormulario();
+        renderizarBotonesDeportes();
         changeStep(1);
     }
 
@@ -599,9 +691,9 @@
         }
     }
 
-    function selectSport(deporte) {
+    function selectSport(deporte, precio) {
         reserva.deporte = deporte;
-        reserva.monto = PRECIOS[deporte];
+        reserva.monto = precio;
         changeStep(2);
     }
 
@@ -746,9 +838,10 @@
             return hSheet === targetHoraStr;
         });
 
-        let hayFutbol9 = matchFechaHora.some(r => {
+        // Fútbol 9 y Hockey ocupan el predio completo (27x47m), chocan entre sí y con Fútbol 5
+        let hayPredioCompleto = matchFechaHora.some(r => {
             let d = String(r.deporte || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-            return d.includes('futbol 9');
+            return d.includes('futbol 9') || d.includes('hockey');
         });
 
         let cantFutbol5 = matchFechaHora.filter(r => {
@@ -756,11 +849,11 @@
             return d.includes('futbol 5');
         }).length;
 
-        if (deporteNorm.includes('futbol 9')) {
-            return hayFutbol9 || cantFutbol5 > 0;
+        if (deporteNorm.includes('futbol 9') || deporteNorm.includes('hockey')) {
+            return hayPredioCompleto || cantFutbol5 > 0;
         }
         if (deporteNorm.includes('futbol 5')) {
-            return hayFutbol9 || cantFutbol5 >= 3;
+            return hayPredioCompleto || cantFutbol5 >= 3;
         }
 
         return false;
@@ -790,14 +883,17 @@
         const loaderText = document.getElementById('loader-text');
         const loaderIcon = document.getElementById('loader-icon');
 
-        let esPadel = reserva.deporte.toLowerCase().includes('pádel') || reserva.deporte.toLowerCase().includes('padel');
+        let depLower = reserva.deporte.toLowerCase();
+        let iconoDeporte = "⚽";
+        if (depLower.includes('pádel') || depLower.includes('padel')) iconoDeporte = "🎾";
+        else if (depLower.includes('hockey')) iconoDeporte = "🏑";
 
         if (reserva.esFijo) {
-            loaderIcon.innerText = esPadel ? "🎾🔄" : "⚽🔄";
+            loaderIcon.innerText = iconoDeporte + "🔄";
             loaderTitle.innerText = "Generando tu Turno Fijo...";
             loaderText.innerText = "⏳ Esto puede demorar unos segundos extra porque estamos programando tus turnos futuros. Por favor, NO cierres la página.";
         } else {
-            loaderIcon.innerText = esPadel ? "🎾" : "⚽";
+            loaderIcon.innerText = iconoDeporte;
             loaderTitle.innerText = "Guardando tu turno...";
             loaderText.innerText = "Por favor aguardá unos segundos mientras registramos tu reserva.";
         }
@@ -872,12 +968,71 @@
             cacheTurnosGlobal = dataServidor.reservas || [];
             cacheGastosGlobal = dataServidor.gastos || [];
             cacheIngresosExtraGlobal = dataServidor.ingresosExtra || [];
+            if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
+                configDeportes = dataServidor.deportesConfig;
+                renderizarBotonesDeportes();
+            }
 
             poblarSelectorMeses(cacheTurnosGlobal, cacheGastosGlobal, cacheIngresosExtraGlobal);
             actualizarPanelContable();
             actualizarPanelTurnos();
         } catch (error) {
             console.error("Error al cargar datos del servidor");
+        }
+    }
+
+    function abrirPanelConfigDeportes() {
+        const contenedor = document.getElementById('lista-config-deportes');
+        contenedor.innerHTML = "";
+
+        configDeportes.forEach((item, idx) => {
+            let card = document.createElement('div');
+            card.className = "config-deporte-card";
+            card.innerHTML = `
+                <label class="config-deporte-left" for="chk-dep-${idx}">
+                    <input type="checkbox" id="chk-dep-${idx}" ${item.activo ? "checked" : ""}>
+                    <span>${item.deporte}</span>
+                </label>
+                <div class="config-deporte-right">
+                    <span style="font-size:13px; color:#555; font-weight:bold;">$</span>
+                    <input type="number" id="precio-dep-${idx}" value="${Number(item.precio) || 0}" min="0" step="500">
+                </div>
+            `;
+            contenedor.appendChild(card);
+        });
+
+        changeStep('admin-deportes');
+    }
+
+    async function guardarConfiguracionDeportes() {
+        let nuevaConfig = configDeportes.map((item, idx) => {
+            let activo = document.getElementById(`chk-dep-${idx}`).checked;
+            let precio = Number(document.getElementById(`precio-dep-${idx}`).value) || 0;
+            return {
+                deporte: item.deporte,
+                activo: activo,
+                precio: precio
+            };
+        });
+
+        try {
+            let response = await fetch(APPS_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({
+                    accion: "guardar_config_deportes",
+                    deportes: nuevaConfig
+                })
+            });
+            let resultado = await response.json();
+            if (resultado.status === "success") {
+                configDeportes = nuevaConfig;
+                renderizarBotonesDeportes();
+                alert("Configuración de deportes y precios guardada con éxito.");
+            } else {
+                alert("No se pudo guardar la configuración.");
+            }
+        } catch (e) {
+            alert("Error de conexión con el servidor.");
         }
     }
 
@@ -1008,7 +1163,6 @@
         });
 
         let sumaGastosMes = gastosDelMes.reduce((acc, g) => acc + (Number(g.monto) || 0), 0);
-        // El 20% del club aplica solo a la facturación de canchas, no a los ingresos extra
         let montoConcesionClub = totalFacturadoMes * 0.20;
         let gananciaNetaSocia = totalFacturadoMes - montoConcesionClub + sumaIngresosExtraMes - sumaGastosMes;
 
