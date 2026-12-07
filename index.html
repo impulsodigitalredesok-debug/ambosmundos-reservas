@@ -571,7 +571,20 @@
     const btnInstall = document.getElementById('btnInstall');
 
     window.addEventListener('beforeinstallprompt', (e) => {
-        inicializarDeportesPaso1();
+        e.preventDefault();
+        deferredPrompt = e;
+        btnInstall.style.display = 'flex';
+    });
+
+    btnInstall.addEventListener('click', async () => {
+        if (deferredPrompt) {
+            deferredPrompt.prompt();
+            let { outcome } = await deferredPrompt.userChoice;
+            deferredPrompt = null;
+            btnInstall.style.display = 'none';
+        } else {
+            alert("Para instalar la app:\n• Android: Menú del navegador ➔ 'Instalar aplicación'.\n• iPhone: Compartir ➔ 'Agregar a inicio'.");
+        }
     });
 
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaiWhMBrs1GKI7klMx5i1A63RmKuk5Y6MdwIoaoTXZL6TTawUD_KgWj4WWrrzU4MT4/exec";
@@ -591,23 +604,7 @@
     let cacheIngresosExtraGlobal = [];
 
     window.addEventListener('DOMContentLoaded', () => {
-        async function inicializarDeportesPaso1() {
-    const contenedor = document.getElementById('deportes-botones-container');
-    contenedor.innerHTML = "<div class='loading'>Cargando deportes disponibles...</div>";
-
-    try {
-        let response = await fetch(APPS_SCRIPT_URL);
-        let dataServidor = await response.json();
-        reservasOcupadas = dataServidor.reservas || [];
-        if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
-            configDeportes = dataServidor.deportesConfig;
-        }
-    } catch (error) {
-        console.error("Error al cargar configuración, usando respaldo");
-    }
-
-    renderizarBotonesDeportes();
-}
+        inicializarDeportesPaso1();
     });
 
     async function inicializarDeportesPaso1() {
