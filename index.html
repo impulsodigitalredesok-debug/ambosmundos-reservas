@@ -338,7 +338,6 @@
         .badge-fijo { background: #e1bee7; color: #4a148c; }
         .badge-venciendo { background: #ffccbc; color: #d84315; }
 
-        /* Modal de Carga Animado */
         #modal-loader {
             display: none;
             position: fixed;
@@ -371,7 +370,6 @@
 </head>
 <body>
 
-<!-- MODAL DE CARGA ANIMADO -->
 <div id="modal-loader">
     <div class="loader-card">
         <div class="spinner" id="loader-icon">⚽</div>
@@ -390,9 +388,7 @@
     <!-- PASO 1 -->
     <div id="step-1" class="step active">
         <h3>Seleccioná el deporte</h3>
-        <div id="deportes-botones-container">
-            <div class="loading">Cargando deportes disponibles...</div>
-        </div>
+        <div id="deportes-botones-container"></div>
 
         <div class="cancel-section">
             <p style="font-size: 0.9em; color: #666; margin-bottom: 8px;">¿Necesitás cancelar o consultar un turno?</p>
@@ -455,7 +451,7 @@
     <div id="step-admin-deportes" class="step">
         <h3 style="color: var(--primary-color); margin-bottom: 6px;">⚙️ Deportes y Precios</h3>
         <p style="font-size: 12px; color: #666; margin-top: 0; margin-bottom: 14px;">
-            Activá o desactivá qué deportes ven los clientes al reservar y definí el precio por turno.
+            Marcá o desmarcá qué deportes están habilitados para reservar y editá el precio de cada uno.
         </p>
         <div id="lista-config-deportes"></div>
         <button class="action-btn" style="margin-top: 10px;" onclick="guardarConfiguracionDeportes()">💾 Guardar Cambios</button>
@@ -588,15 +584,33 @@
     });
 
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaiWhMBrs1GKI7klMx5i1A63RmKuk5Y6MdwIoaoTXZL6TTawUD_KgWj4WWrrzU4MT4/exec";
+    const STORAGE_KEY_DEPORTES = "ambosmundos_config_deportes_v1";
 
     const DEPORTES_RESPALDO = [
         { deporte: 'Fútbol 5', activo: true, precio: 40000 },
         { deporte: 'Fútbol 9', activo: true, precio: 100000 },
-        { deporte: 'Pádel', activo: true, precio: 40000 },
-        { deporte: 'Hockey', activo: true, precio: 100000 }
+        { deporte: 'Pádel', activo: false, precio: 40000 },
+        { deporte: 'Hockey', activo: false, precio: 100000 }
     ];
 
-    let configDeportes = [...DEPORTES_RESPALDO];
+    function leerConfigLocal() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY_DEPORTES);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            }
+        } catch (e) {}
+        return DEPORTES_RESPALDO.map(d => ({ ...d }));
+    }
+
+    function guardarConfigLocal(lista) {
+        try {
+            localStorage.setItem(STORAGE_KEY_DEPORTES, JSON.stringify(lista));
+        } catch (e) {}
+    }
+
+    let configDeportes = leerConfigLocal();
     let reserva = { deporte: "", nombre: "", celular: "", fecha: "", hora: "", monto: 0, esFijo: false };
     let reservasOcupadas = [];
     let cacheTurnosGlobal = [];
@@ -604,21 +618,24 @@
     let cacheIngresosExtraGlobal = [];
 
     window.addEventListener('DOMContentLoaded', () => {
-        inicializarDeportesPaso1();
+        renderizarBotonesDeportes();
+        sincronizarConfigSegundoPlano();
     });
 
-    async function inicializarDeportesPaso1() {
-        renderizarBotonesDeportes();
+    async function sincronizarConfigSegundoPlano() {
         try {
             let response = await fetch(APPS_SCRIPT_URL);
             let dataServidor = await response.json();
-            reservasOcupadas = dataServidor.reservas || [];
-            if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
-                configDeportes = dataServidor.deportesConfig;
-                renderizarBotonesDeportes();
+            if (dataServidor && dataServidor.status === "success") {
+                reservasOcupadas = dataServidor.reservas || [];
+                if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
+                    configDeportes = dataServidor.deportesConfig;
+                    guardarConfigLocal(configDeportes);
+                    renderizarBotonesDeportes();
+                }
             }
         } catch (error) {
-            console.error("Usando configuración local de respaldo");
+            // Mantiene configuración local sin bloquear la app
         }
     }
 
@@ -952,9 +969,8 @@
     function accesoAdministrador() {
         let pin = prompt("Ingrese la contraseña de Administrador:");
         if (pin === "y ahora???") {
-            cargarDatosServidor().then(() => {
-                changeStep('admin-menu');
-            });
+            changeStep('admin-menu');
+            cargarDatosServidor();
         } else if (pin !== null) {
             alert("Contraseña incorrecta.");
         }
@@ -970,6 +986,7 @@
             cacheIngresosExtraGlobal = dataServidor.ingresosExtra || [];
             if (Array.isArray(dataServidor.deportesConfig) && dataServidor.deportesConfig.length > 0) {
                 configDeportes = dataServidor.deportesConfig;
+                guardarConfigLocal(configDeportes);
                 renderizarBotonesDeportes();
             }
 
@@ -1015,6 +1032,10 @@
             };
         });
 
+        configDeportes = nuevaConfig;
+        guardarConfigLocal(nuevaConfig);
+        renderizarBotonesDeportes();
+
         try {
             let response = await fetch(APPS_SCRIPT_URL, {
                 method: 'POST',
@@ -1025,14 +1046,12 @@
             });
             let resultado = await response.json();
             if (resultado.status === "success") {
-                configDeportes = nuevaConfig;
-                renderizarBotonesDeportes();
                 alert("Configuración de deportes y precios guardada con éxito.");
             } else {
-                alert("No se pudo guardar la configuración.");
+                alert("Guardado en el dispositivo, pero revisá la respuesta del servidor.");
             }
         } catch (e) {
-            alert("Error de conexión con el servidor.");
+            alert("Guardado en el dispositivo. Sin conexión con el servidor en este momento.");
         }
     }
 
